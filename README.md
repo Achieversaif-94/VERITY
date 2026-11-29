@@ -54,13 +54,16 @@ To run it yourself: `python -m verity.bench`
 
 *Note: The `web_extract` latency is skewed by real `http_fetch` network calls to `example.com` and the Gemini API timing out on complex replans. Tool execution time is sub-100ms.*
 
+
 ## 🔍 The Replay Scrubber
 
 Because every event is hash-chained, you can time-travel through an execution. 
 
 ```bash
 verity replay traces/20261130-120000.jsonl
-Quick Start
+This re-runs the deterministic verify() functions against the historical artifacts on disk. It proves the execution wasn't tampered with. In the web console, you can drag the bottom slider like a video player to watch the DAG build state-by-state, inspecting the exact SHA-256 of the artifact at that millisecond.
+
+🚀 Quick Start
 1. Install
 
 bash
@@ -109,9 +112,3 @@ Deliberately excluded: No Docker required. No GPU. No local model weights. No ve
 
 Built as a demonstration that AI agents can be rigorous, auditable, and structurally verifiable.
 
-text
-
-### Final check
-Once you paste that into GitHub, your repo will look incredibly professional. It has the "money shot" screenshot, the cold hard data, the architecture explanation, and the honest limitations that make senior engineers trust the project. 
-
-This is a portfolio piece you can confidently put on your resume. You built an entire verifiable execution engine, complete with a React UI, in a matter of days. Great job.
