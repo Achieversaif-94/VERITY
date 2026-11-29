@@ -1,0 +1,37 @@
+id: chain_verify_file_chain
+category: chains_3step
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: data.txt
+    content: 'line1
+
+      line2
+
+      line3'
+- id: g
+  tool: grep
+  inputs:
+    path: data.txt
+    pattern: ^line
+    expected_count: 3
+  deps:
+  - w
+- id: p
+  tool: run_python
+  deps:
+  - g
+  inputs:
+    code: 'n=len(open(''data.txt'').read().splitlines())
+
+      open(''count.txt'',''w'').write(str(n))
+
+      print(''n'',n)'
+    expected_stdout_contains: n 3
+- id: r
+  tool: read_file
+  inputs:
+    path: count.txt
+  deps:
+  - p

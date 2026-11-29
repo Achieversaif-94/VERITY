@@ -1,0 +1,41 @@
+id: chain_two_outputs
+category: chains_3step
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: in.txt
+    content: data
+- id: r
+  tool: read_file
+  inputs:
+    path: in.txt
+  deps:
+  - w
+- id: p
+  tool: run_python
+  deps:
+  - r
+  inputs:
+    code: 'open(''o1.txt'',''w'').write(''one'')
+
+      open(''o2.txt'',''w'').write(''two'')
+
+      print(''both'')'
+    expected_stdout_contains: both
+- id: g1
+  tool: grep
+  inputs:
+    path: o1.txt
+    pattern: one
+    expected_count: 1
+  deps:
+  - p
+- id: g2
+  tool: grep
+  inputs:
+    path: o2.txt
+    pattern: two
+    expected_count: 1
+  deps:
+  - p

@@ -1,0 +1,37 @@
+id: chain_python_csv_report
+category: chains_3step
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: data.csv
+    content: 'k,v
+
+      x,1
+
+      y,2
+
+      z,3
+
+      '
+- id: p
+  tool: run_python
+  deps:
+  - w
+  inputs:
+    code: 'import csv
+
+      rows=list(csv.DictReader(open(''data.csv'')))
+
+      report=''\\n''.join(f''{r["k"]}={r["v"]}'' for r in rows)
+
+      open(''report.txt'',''w'').write(report)
+
+      print(''report'',len(rows))'
+    expected_stdout_contains: report 3
+- id: r
+  tool: read_file
+  inputs:
+    path: report.txt
+  deps:
+  - p

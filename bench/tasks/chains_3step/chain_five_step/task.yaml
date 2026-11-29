@@ -1,0 +1,39 @@
+id: chain_five_step
+category: chains_3step
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: start.txt
+    content: hello
+- id: r1
+  tool: read_file
+  inputs:
+    path: start.txt
+  deps:
+  - w
+- id: p
+  tool: run_python
+  deps:
+  - r1
+  inputs:
+    code: 'content=open(''start.txt'').read()
+
+      open(''upper.txt'',''w'').write(content.upper())
+
+      print(''done'')'
+    expected_stdout_contains: done
+- id: r2
+  tool: read_file
+  inputs:
+    path: upper.txt
+  deps:
+  - p
+- id: g
+  tool: grep
+  inputs:
+    path: upper.txt
+    pattern: ^HELLO$
+    expected_count: 1
+  deps:
+  - r2

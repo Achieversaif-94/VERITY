@@ -1,0 +1,21 @@
+id: chain_write_read_write
+category: chains_3step
+tasks:
+- id: w1
+  tool: write_file
+  inputs:
+    path: a.txt
+    content: stage1
+- id: r1
+  tool: read_file
+  inputs:
+    path: a.txt
+  deps:
+  - w1
+- id: w2
+  tool: write_file
+  inputs:
+    path: b.txt
+    content: stage2
+  deps:
+  - r1

@@ -1,0 +1,32 @@
+id: chain_csv_python_grep
+category: chains_3step
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: scores.csv
+    content: 'name,val
+
+      a,10
+
+      b,20
+
+      c,30
+
+      '
+- id: p
+  tool: run_python
+  deps:
+  - w
+  inputs:
+    code: "import csv\nrows=list(csv.DictReader(open('scores.csv')))\nfor r in rows:\n\
+      \    open('vals.txt','a').write(r['val']+'\\n')\nprint('ok')"
+    expected_stdout_contains: ok
+- id: g
+  tool: grep
+  inputs:
+    path: vals.txt
+    pattern: ^[0-9]+$
+    expected_count: 3
+  deps:
+  - p

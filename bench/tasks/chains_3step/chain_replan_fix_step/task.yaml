@@ -1,0 +1,35 @@
+id: chain_replan_fix_step
+category: chains_3step
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: c.csv
+    content: 'v
+
+      5
+
+      10
+
+      15
+
+      '
+- id: p
+  tool: run_python
+  deps:
+  - w
+  inputs:
+    code: 'import csv
+
+      rows=list(csv.DictReader(open(''c.csv'')))
+
+      open(''out.txt'',''w'').write(str(sum(int(r[''v'']) for r in rows)))
+
+      print(''done'')'
+    expected_stdout_contains: WRONG
+- id: r
+  tool: read_file
+  inputs:
+    path: out.txt
+  deps:
+  - p

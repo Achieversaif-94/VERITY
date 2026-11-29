@@ -1,0 +1,37 @@
+id: chain_parallel_fanin
+category: chains_3step
+tasks:
+- id: w1
+  tool: write_file
+  inputs:
+    path: a.txt
+    content: A
+- id: w2
+  tool: write_file
+  inputs:
+    path: b.txt
+    content: B
+- id: w3
+  tool: write_file
+  inputs:
+    path: c.txt
+    content: C
+- id: p
+  tool: run_python
+  deps:
+  - w1
+  - w2
+  - w3
+  inputs:
+    code: 'a=open(''a.txt'').read(); b=open(''b.txt'').read(); c=open(''c.txt'').read()
+
+      open(''merged.txt'',''w'').write(a+b+c)
+
+      print(''ok'')'
+    expected_stdout_contains: ok
+- id: r
+  tool: read_file
+  inputs:
+    path: merged.txt
+  deps:
+  - p

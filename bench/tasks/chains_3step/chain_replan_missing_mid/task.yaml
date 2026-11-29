@@ -1,0 +1,22 @@
+id: chain_replan_missing_mid
+category: chains_3step
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: a.txt
+    content: data
+- id: r
+  tool: read_file
+  inputs:
+    path: b.txt
+  deps:
+  - w
+- id: g
+  tool: grep
+  inputs:
+    path: b.txt
+    pattern: data
+    expected_count: 1
+  deps:
+  - r

@@ -1,0 +1,37 @@
+id: chain_csv_python_write
+category: chains_3step
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: d.csv
+    content: 'x,y
+
+      1,10
+
+      2,20
+
+      3,30
+
+      '
+- id: p
+  tool: run_python
+  deps:
+  - w
+  inputs:
+    code: 'import csv
+
+      rows=list(csv.DictReader(open(''d.csv'')))
+
+      result=sum(int(r[''y'']) for r in rows)
+
+      open(''sum.txt'',''w'').write(str(result))
+
+      print(''done'',result)'
+    expected_stdout_contains: done 60
+- id: r
+  tool: read_file
+  inputs:
+    path: sum.txt
+  deps:
+  - p
