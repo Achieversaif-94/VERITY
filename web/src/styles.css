@@ -1,0 +1,4 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, sans-serif; color: #e2e8f0; background: #0b1220; }
+button { font: inherit; }
+input[type=range] { accent-color: #10b981; }

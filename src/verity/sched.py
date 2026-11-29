@@ -26,7 +26,7 @@ async def _run_one(task: Task, ctx: ToolContext) -> tuple[str, ExecResult]:
 
 async def run_plan(plan: Plan, ctx: ToolContext) -> RunResult:
     tracer = ctx.tracer
-    tracer.emit("plan_start", nodes=[t.id for t in plan.tasks])
+    tracer.emit("plan_start", nodes=[{"id": t.id, "tool": t.tool, "deps": list(t.deps)} for t in plan.tasks])
 
     states: dict[str, str] = {t.id: "pending" for t in plan.tasks}
     results: dict[str, ExecResult] = {}

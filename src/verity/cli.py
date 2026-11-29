@@ -17,6 +17,7 @@ import yaml
 from .bench import render_markdown, run_bench
 from .plan import Budget, Plan
 from .replay import replay_summary, replay_trace
+from .serve import serve
 from .sched import run_plan
 from .tools import ToolContext
 from .trace import Tracer, verify_chain
@@ -127,6 +128,11 @@ def main() -> int:
     p_replay = sub.add_parser("replay", help="replay a recorded trace")
     p_replay.add_argument("trace")
     p_replay.set_defaults(func=cmd_replay)
+
+    p_serve = sub.add_parser("serve", help="serve the console")
+    p_serve.add_argument("--trace", required=True)
+    p_serve.add_argument("--port", type=int, default=8000)
+    p_serve.set_defaults(func=lambda a: (serve(Path(a.trace), a.port) or 0))
 
     args = parser.parse_args()
     return args.func(args)
