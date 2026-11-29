@@ -13,5 +13,6 @@ dist/
 .env
 .env.*
 !.env.example
-web/node_modules/
-web/dist/
+.idea/
+.vscode/
+live_bench.py
