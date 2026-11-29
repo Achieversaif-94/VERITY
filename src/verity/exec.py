@@ -53,5 +53,6 @@ def execute_task(task: Task, ctx: ToolContext) -> ExecResult:
     tracer.emit(
         "node_end", node_id=task.id, state=state, reason=res.reason,
         seconds=elapsed, artifact=ev.artifact_path, sha=ev.artifact_sha256,
+        metadata=ev.metadata,
     )
     return ExecResult(state, ev, res, elapsed)

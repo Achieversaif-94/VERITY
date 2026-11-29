@@ -65,7 +65,7 @@ def apply_diff(plan: Plan, diff: ReplanDiff) -> Plan:
     for t in by_id.values():
         patch = diff.modify.get(t.id)
         if patch:
-            t = t.model_copy(update=patch)
+            t = Task.model_validate({**t.model_dump(), **patch})
         tasks.append(t)
     tasks.extend(diff.add)
 
