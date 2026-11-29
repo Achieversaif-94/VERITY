@@ -79,7 +79,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._trace()
             else:
                 self._static()
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
 
     def _sse(self) -> None:
