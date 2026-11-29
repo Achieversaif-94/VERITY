@@ -1,0 +1,25 @@
+id: multi_file_branches
+category: file_ops
+tasks:
+- id: w1
+  tool: write_file
+  inputs:
+    path: a.txt
+    content: alpha
+- id: w2
+  tool: write_file
+  inputs:
+    path: b.txt
+    content: beta
+- id: r1
+  tool: read_file
+  inputs:
+    path: a.txt
+  deps:
+  - w1
+- id: r2
+  tool: read_file
+  inputs:
+    path: b.txt
+  deps:
+  - w2

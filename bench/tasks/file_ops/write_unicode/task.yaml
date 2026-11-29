@@ -1,0 +1,14 @@
+id: write_unicode
+category: file_ops
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: uni.txt
+    content: héllo 世界 ñ
+- id: r
+  tool: read_file
+  inputs:
+    path: uni.txt
+  deps:
+  - w

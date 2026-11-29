@@ -1,0 +1,13 @@
+id: python_to_file
+category: file_ops
+tasks:
+- id: p
+  tool: run_python
+  inputs:
+    code: open('calc.txt','w').write(str(2+3*4))
+- id: r
+  tool: read_file
+  inputs:
+    path: calc.txt
+  deps:
+  - p

@@ -1,0 +1,7 @@
+id: replan_read_missing
+category: file_ops
+tasks:
+- id: r
+  tool: read_file
+  inputs:
+    path: missing.txt

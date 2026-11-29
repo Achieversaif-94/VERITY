@@ -1,0 +1,20 @@
+id: replan_fix_grep
+category: file_ops
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: log.txt
+    content: 'one
+
+      two
+
+      three'
+- id: g
+  tool: grep
+  inputs:
+    path: log.txt
+    pattern: ^t
+    expected_count: 5
+  deps:
+  - w

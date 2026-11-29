@@ -1,0 +1,8 @@
+id: replan_python_expected
+category: file_ops
+tasks:
+- id: p
+  tool: run_python
+  inputs:
+    code: print('expected')
+    expected_stdout_contains: bug

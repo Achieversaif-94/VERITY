@@ -1,0 +1,22 @@
+id: grep_basic
+category: file_ops
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: log.txt
+    content: 'apple
+
+      banana
+
+      apricot
+
+      cherry'
+- id: g
+  tool: grep
+  inputs:
+    path: log.txt
+    pattern: ^a
+    expected_count: 2
+  deps:
+  - w

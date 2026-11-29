@@ -1,0 +1,14 @@
+id: python_marker
+category: file_ops
+tasks:
+- id: p
+  tool: run_python
+  inputs:
+    code: open('out.txt','w').write('VERITY_OK'); print('done')
+    expected_stdout_contains: done
+- id: r
+  tool: read_file
+  inputs:
+    path: out.txt
+  deps:
+  - p

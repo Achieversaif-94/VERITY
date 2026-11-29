@@ -1,0 +1,14 @@
+id: write_read_roundtrip
+category: file_ops
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: out.txt
+    content: hello verity
+- id: r
+  tool: read_file
+  inputs:
+    path: out.txt
+  deps:
+  - w
