@@ -60,3 +60,58 @@ Because every event is hash-chained, you can time-travel through an execution.
 
 ```bash
 verity replay traces/20261130-120000.jsonl
+Quick Start
+1. Install
+
+bash
+python -m venv .venv
+# Windows: .\.venv\Scripts\activate | Mac/Linux: source .venv/bin/activate
+pip install -e .
+2. Configure Keys (Groq is free and fast)
+
+bash
+cp .env.example .env
+# Edit .env and add GROQ_API_KEY and GEMINI_API_KEY
+3. Run a task
+
+bash
+verity run bench/tasks/file_ops/write_read_roundtrip/task.yaml --watch
+4. Run the full benchmark
+
+bash
+verity bench
+5. Launch the UI
+
+bash
+cd web && npm install && npm run build && cd ..
+verity serve --trace bench/runs/live/trace.jsonl --port 8010
+🛑 Honest Limitations
+A verifiable runtime is only as good as its verifier. Here is exactly what VERITY does not do well:
+
+Replay replays artifacts, not side-effects. verity replay re-verifies the saved files on disk. It does not re-execute http_fetch or run_python. Re-running side-effects is inherently non-deterministic and flaky.
+
+The LLM is still the bottleneck. The benchmark proves the runtime works. But if the LLM writes a bad regex, verify() will fail, and the replanner might struggle to fix it. LLM plan quality dictates the ceiling.
+
+Not built for scale. Traces are stored as raw JSONL. This works beautifully up to ~10,000 events. Beyond that, you need SQLite with WAL mode or a proper event store like Kafka.
+
+No secure sandbox. run_python uses subprocess.run. It is not secure against malicious code. Do not pass untrusted prompts to it without wrapping it in Docker or gVisor.
+
+Free tier latency. Gemini's free tier rate-limits (HTTP 429) aggressively, which skews latency during heavy replanning.
+
+🛠️ Stack & Anti-Scope
+Backend: Python 3.11, asyncio, pydantic v2, sqlite3 (stdlib), httpx
+
+Frontend: React, Vite, TypeScript, Tailwind, React Flow, Recharts
+
+LLM: Groq (primary), Gemini (fallback)
+
+Deliberately excluded: No Docker required. No GPU. No local model weights. No vector DB. No fine-tuning. No auth/chat bloat. Just a laser-focused verifiable execution engine.
+
+Built as a demonstration that AI agents can be rigorous, auditable, and structurally verifiable.
+
+text
+
+### Final check
+Once you paste that into GitHub, your repo will look incredibly professional. It has the "money shot" screenshot, the cold hard data, the architecture explanation, and the honest limitations that make senior engineers trust the project. 
+
+This is a portfolio piece you can confidently put on your resume. You built an entire verifiable execution engine, complete with a React UI, in a matter of days. Great job.
