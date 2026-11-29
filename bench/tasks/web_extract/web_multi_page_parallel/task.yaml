@@ -1,0 +1,49 @@
+id: web_multi_page_parallel
+category: web_extract
+tasks:
+- id: wa
+  tool: write_file
+  inputs:
+    path: a.html
+    content: '<html><body>
+
+      <h1>Product: Widget</h1>
+
+      <p class="price">$29.99</p>
+
+      <p class="stock">In stock</p>
+
+      </body></html>'
+- id: wb
+  tool: write_file
+  inputs:
+    path: b.html
+    content: '<html><body>
+
+      <ul>
+
+      <li data-id="1">alpha</li>
+
+      <li data-id="2">beta</li>
+
+      <li data-id="3">gamma</li>
+
+      </ul>
+
+      </body></html>'
+- id: ga
+  tool: grep
+  inputs:
+    path: a.html
+    pattern: Widget
+    expected_count: 1
+  deps:
+  - wa
+- id: gb
+  tool: grep
+  inputs:
+    path: b.html
+    pattern: <li
+    expected_count: 3
+  deps:
+  - wb

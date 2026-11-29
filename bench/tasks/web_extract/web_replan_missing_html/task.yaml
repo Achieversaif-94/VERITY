@@ -1,0 +1,9 @@
+id: web_replan_missing_html
+category: web_extract
+tasks:
+- id: g
+  tool: grep
+  inputs:
+    path: page.html
+    pattern: Widget
+    expected_count: 1

@@ -1,0 +1,33 @@
+id: web_table_count
+category: web_extract
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: page.html
+    content: '<html><body>
+
+      <table>
+
+      <tr><td>a</td><td>1</td></tr>
+
+      <tr><td>b</td><td>2</td></tr>
+
+      <tr><td>c</td><td>3</td></tr>
+
+      </table>
+
+      </body></html>'
+- id: p
+  tool: run_python
+  deps:
+  - w
+  inputs:
+    code: html=open('page.html').read()\nrows=html.count('<tr>')\nopen('count.txt','w').write(str(rows))\nprint('rows',rows)
+    expected_stdout_contains: rows 3
+- id: r
+  tool: read_file
+  inputs:
+    path: count.txt
+  deps:
+  - p

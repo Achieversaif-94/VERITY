@@ -1,0 +1,35 @@
+id: web_python_parse
+category: web_extract
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: page.html
+    content: '<html><body>
+
+      <ul>
+
+      <li data-id="1">alpha</li>
+
+      <li data-id="2">beta</li>
+
+      <li data-id="3">gamma</li>
+
+      </ul>
+
+      </body></html>'
+- id: p
+  tool: run_python
+  deps:
+  - w
+  inputs:
+    code: "html=open('page.html').read()\nids=[]\nfor line in html.splitlines():\n\
+      \    if 'data-id=\"' in line:\n        ids.append(line.split('data-id=\"')[1].split('\"\
+      ')[0])\nopen('ids.txt','w').write(','.join(ids))\nprint('found',len(ids))"
+    expected_stdout_contains: found 3
+- id: r
+  tool: read_file
+  inputs:
+    path: ids.txt
+  deps:
+  - p

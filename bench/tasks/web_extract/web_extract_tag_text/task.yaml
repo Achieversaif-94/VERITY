@@ -1,0 +1,35 @@
+id: web_extract_tag_text
+category: web_extract
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: page.html
+    content: '<html><body>
+
+      <ul>
+
+      <li data-id="1">alpha</li>
+
+      <li data-id="2">beta</li>
+
+      <li data-id="3">gamma</li>
+
+      </ul>
+
+      </body></html>'
+- id: p
+  tool: run_python
+  deps:
+  - w
+  inputs:
+    code: "html=open('page.html').read()\ntexts=[]\nfor line in html.splitlines():\n\
+      \    if '<li' in line and '</li>' in line:\n        texts.append(line.split('>',1)[1].split('<',1)[0])\n\
+      open('texts.txt','w').write('|'.join(texts))\nprint('ok',len(texts))"
+    expected_stdout_contains: ok 3
+- id: r
+  tool: read_file
+  inputs:
+    path: texts.txt
+  deps:
+  - p

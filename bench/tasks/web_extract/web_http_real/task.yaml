@@ -1,0 +1,9 @@
+id: web_http_real
+category: web_extract
+tasks:
+- id: h
+  tool: http_fetch
+  inputs:
+    url: https://example.com/
+    expect_status: 200
+    expect_body_contains: Example Domain

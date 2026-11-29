@@ -1,0 +1,28 @@
+id: web_grep_items
+category: web_extract
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: page.html
+    content: '<html><body>
+
+      <ul>
+
+      <li data-id="1">alpha</li>
+
+      <li data-id="2">beta</li>
+
+      <li data-id="3">gamma</li>
+
+      </ul>
+
+      </body></html>'
+- id: g
+  tool: grep
+  inputs:
+    path: page.html
+    pattern: data-id=
+    expected_count: 3
+  deps:
+  - w
