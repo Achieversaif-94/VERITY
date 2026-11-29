@@ -1,0 +1,27 @@
+id: csv_unique
+category: csv_compute
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: d.csv
+    content: 'name,score
+
+      alice,85
+
+      bob,92
+
+      carol,78
+
+      dave,85
+
+      '
+- id: q
+  tool: csv_query
+  inputs:
+    path: d.csv
+    op: unique
+    column: score
+    expected_value: 3
+  deps:
+  - w

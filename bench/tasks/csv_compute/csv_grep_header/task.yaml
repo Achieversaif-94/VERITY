@@ -1,0 +1,24 @@
+id: csv_grep_header
+category: csv_compute
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: d.csv
+    content: 'a,b,c
+
+      1,10,x
+
+      2,20,x
+
+      3,30,y
+
+      '
+- id: g
+  tool: grep
+  inputs:
+    path: d.csv
+    pattern: ^a,b,c
+    expected_count: 1
+  deps:
+  - w

@@ -1,0 +1,25 @@
+id: csv_replan_wrong_column
+category: csv_compute
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: d.csv
+    content: 'a,b,c
+
+      1,10,x
+
+      2,20,x
+
+      3,30,y
+
+      '
+- id: q
+  tool: csv_query
+  inputs:
+    path: d.csv
+    op: sum
+    column: WRONG
+    expected_value: 6
+  deps:
+  - w

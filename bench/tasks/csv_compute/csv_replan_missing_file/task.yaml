@@ -1,0 +1,10 @@
+id: csv_replan_missing_file
+category: csv_compute
+tasks:
+- id: q
+  tool: csv_query
+  inputs:
+    path: d.csv
+    op: sum
+    column: a
+    expected_value: 6

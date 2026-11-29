@@ -1,0 +1,49 @@
+id: csv_minmax_parallel
+category: csv_compute
+tasks:
+- id: w1
+  tool: write_file
+  inputs:
+    path: a.csv
+    content: 'a,b,c
+
+      1,10,x
+
+      2,20,x
+
+      3,30,y
+
+      '
+- id: w2
+  tool: write_file
+  inputs:
+    path: b.csv
+    content: 'name,score
+
+      alice,85
+
+      bob,92
+
+      carol,78
+
+      dave,85
+
+      '
+- id: min
+  tool: csv_query
+  inputs:
+    path: a.csv
+    op: min
+    column: b
+    expected_value: 10
+  deps:
+  - w1
+- id: max
+  tool: csv_query
+  inputs:
+    path: b.csv
+    op: max
+    column: score
+    expected_value: 92
+  deps:
+  - w2

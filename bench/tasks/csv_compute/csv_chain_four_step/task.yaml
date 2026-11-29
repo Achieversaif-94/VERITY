@@ -1,0 +1,40 @@
+id: csv_chain_four_step
+category: csv_compute
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: d.csv
+    content: 'name,score
+
+      alice,85
+
+      bob,92
+
+      carol,78
+
+      dave,85
+
+      '
+- id: p
+  tool: run_python
+  deps:
+  - w
+  inputs:
+    code: import csv\nrows=list(csv.DictReader(open('d.csv')))\navg=sum(int(r['score'])
+      for r in rows)/len(rows)\nopen('avg.txt','w').write(f'{avg:.1f}')\nprint('ok')
+    expected_stdout_contains: ok
+- id: g
+  tool: grep
+  inputs:
+    path: avg.txt
+    pattern: ^85
+    expected_count: 1
+  deps:
+  - p
+- id: r
+  tool: read_file
+  inputs:
+    path: avg.txt
+  deps:
+  - g

@@ -1,0 +1,30 @@
+id: csv_python_chain
+category: csv_compute
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: d.csv
+    content: 'a,b,c
+
+      1,10,x
+
+      2,20,x
+
+      3,30,y
+
+      '
+- id: p
+  tool: run_python
+  deps:
+  - w
+  inputs:
+    code: import csv\nrows=list(csv.DictReader(open('d.csv')))\ntotal=sum(int(r['a'])
+      for r in rows)\nopen('out.txt','w').write(str(total))\nprint('wrote',total)
+    expected_stdout_contains: wrote 6
+- id: r
+  tool: read_file
+  inputs:
+    path: out.txt
+  deps:
+  - p
