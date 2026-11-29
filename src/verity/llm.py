@@ -91,7 +91,7 @@ def _groq_call(system: str, user: str, timeout: float = 30.0) -> tuple[str, dict
     }
 
 
-def _gemini_call(system: str, user: str, timeout: float = 30.0) -> tuple[str, dict]:
+def _gemini_call(system: str, user: str, timeout: float = 120.0) -> tuple[str, dict]:
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise LLMError("GEMINI_API_KEY not set")
