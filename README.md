@@ -13,7 +13,7 @@ If the artifact on disk doesn't hash correctly, or the code check fails, the tas
 ![VERITY Console](assets/console.png)
 
 ---
-🔗 **[Try the Live Interactive Demo](https://verity-eight-fawn.vercel.app/)**
+[![Live Demo](https://img.shields.io/badge/LIVE_DEMO-Play_with_the_Console-brightgreen?style=for-the-badge&logo=vercel)](https://verity-eight-fawn.vercel.app/)
 
 ## Why VERITY?
 
