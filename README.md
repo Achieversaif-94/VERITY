@@ -12,6 +12,16 @@ Raw LLM responses are never accepted as proof of execution. A task can only pass
 
 ---
 
+## Interactive Telemetry & Replay Console
+
+<p align="center">
+  <img src="assets/console.png" alt="VERITY Telemetry Console & Replay Scrubber" width="100%" />
+</p>
+
+The web dashboard (`web/`) connects via Server-Sent Events (SSE) to track real-time DAG execution, live token burn, tool-level evidence payloads, and step-by-step state scrubbing.
+
+---
+
 ## The Verification Contract
 
 To prevent circular logic—where an LLM validates its own hallucinations—VERITY decouples **intent** from **verification**:
@@ -56,13 +66,13 @@ To prevent circular logic—where an LLM validates its own hallucinations—VERI
 | Module | Role | Core Responsibility |
 | :--- | :--- | :--- |
 | `plan.py` | **Planner** | Generates a strictly typed DAG from user prompts; rejects cycles, unreachable nodes, and invalid dependencies before dispatch. |
-| `tools.py` | **Tool Registry** | Defines 6 core tools (`read_file`, `write_file`, `run_python`, `grep`, `csv_query`, `http_fetch`) with explicit JSON schemas and validation hooks. |
+| `tools.py` | **Tool Registry** | Implements 6 core tools (`read_file`, `write_file`, `run_python`, `grep`, `csv_query`, `http_fetch`) with JSON schemas and pure verification functions. |
 | `sched.py` | **Scheduler** | Computes topological order and dispatches independent task branches concurrently using `asyncio`. |
-| `exec.py` | **Executor** | Sandboxes execution variables, monitors subprocess runtimes, and enforces token/latency budgets. |
+| `exec.py` | **Executor** | Manages subprocess runtimes and enforces strict token/latency budgets. |
 | `verify.py` | **Verifier** | Inspects physical file system artifacts, computes cryptographic hashes, and executes assertion checks. |
 | `replan.py` | **Replanner** | Invoked on task failure. Prompts the model strictly for a graph delta (`add`, `remove`, `modify`), preserving completed branch state. |
 | `trace.py` | **Tracer** | Writes an append-only JSONL log where every record is cryptographically linked to the previous state. |
-| `serve.py` / `web/` | **Observer** | FastAPI/SSE backend paired with a React console for real-time telemetry and timeline scrubbing. |
+| `serve.py` / `web/` | **Observer** | SSE backend paired with a React Flow console for live inspection and timeline scrubbing. |
 
 ---
 
@@ -81,22 +91,24 @@ If an attacker or corrupted process alters an intermediate execution record, edi
 ```bash
 # Verify log integrity and re-validate saved artifacts against state
 verity replay traces/20261130-120000.jsonl
-The Web Console (web/) provides a frame-accurate scrubber: drag the timeline to inspect the state of the dependency graph, intermediate token consumption, and artifact SHA-256 digests at any execution millisecond.Benchmark ResultsVERITY is evaluated using a deterministic benchmark harness consisting of 40 multi-stage tasks across 4 core domains. Grading is performed by isolated test runners inspecting physical artifacts on disk—not via LLM-as-a-judge.Harness Configuration: Primary = Groq (llama-3.3-70b-versatile), Fallback = Gemini 1.5 Flash.CategoryTasksSuccess RateMean TokensMean LatencyReplansfile_ops1090% (9/10)372772 ms5csv_compute1090% (9/10)6681,242 ms6web_extract1090% (9/10)61814,005 ms*6chains_3step1080% (8/10)366668 ms4Composite4087.5% (35/40)5064,172 ms21*web_extract latency reflects external HTTP network transit and API fallback throttling during complex replanning. Native tool runtime is <100ms.To reproduce the benchmark:Bashpython -m verity.bench --tasks bench/tasks/ --concurrency 4
-Quickstart1. Environment SetupBash# Clone and enter repo
-git clone [https://github.com/yourusername/verity.git](https://github.com/yourusername/verity.git)
-cd verity
+The scrubber recalculates state transitions against the DAG and proves the execution history was not tampered with.Benchmark ResultsVERITY is evaluated using a deterministic benchmark harness consisting of 40 multi-stage tasks across 4 core domains. Grading is performed by isolated test runners inspecting physical artifacts on disk—not via LLM-as-a-judge.Configuration: Primary = Groq (llama-3.3-70b-versatile), Fallback = Gemini Flash.CategoryTasksSuccess RateMean TokensMean LatencyReplansfile_ops1090% (9/10)372772 ms5csv_compute1090% (9/10)6681,242 ms6web_extract1090% (9/10)61814,005 ms*6chains_3step1080% (8/10)366668 ms4Composite4087.5% (35/40)5064,172 ms21*web_extract latency reflects external HTTP network transit and API fallback throttling during complex replanning. Native tool runtime is sub-100ms.To reproduce the benchmark:Bashpython -m verity.bench --tasks bench/tasks/ --concurrency 4
+Quickstart1. Environment SetupBash# Clone repository
+git clone [https://github.com/Achieversaif-94/VERITY.git](https://github.com/Achieversaif-94/VERITY.git)
+cd VERITY
 
-# Create and activate virtual environment
+# Set up virtual environment
 python -m venv .venv
-# Windows:
+
+# Activate:
+# Windows (PowerShell):
 .\.venv\Scripts\activate
 # Linux/macOS:
 source .venv/bin/activate
 
-# Install editable package with dev dependencies
+# Install editable package
 pip install -e .
 2. Configure API KeysBashcp .env.example .env
-Add your provider keys to .env:Code snippetGROQ_API_KEY="gsk_..."
+Add your provider keys:Code snippetGROQ_API_KEY="gsk_..."
 GEMINI_API_KEY="AIzaSy..."
 VERITY_ENV="development"
 3. Run a TaskExecute a standalone task definition and watch the DAG resolve live:Bashverity run bench/tasks/file_ops/write_read_roundtrip/task.yaml --watch
@@ -108,4 +120,4 @@ cd ..
 
 # Start the SSE telemetry server
 verity serve --trace bench/runs/live/trace.jsonl --port 8010
-Navigate to http://localhost:8010 to view the execution graph and replay slider.CLI ReferenceCommandArgumentsDescriptionverity run<task.yaml> [--watch]Executes a task specification through the full Plan-Execute-Verify cycle.verity bench[--suite <dir>] [--output <path>]Runs the automated benchmark harness across standardized evaluation tasks.verity replay<trace.jsonl> [--strict]Audits a trace ledger, validating all hash linkages and checking disk artifacts.verity serve[--trace <path>] [--port <int>]Serves the SSE backend and web visualizer console.Architectural Constraints & Threat ModelSide-Effect Replay: verity replay validates trace integrity and verifies static disk artifacts produced during the run. It does not re-execute live HTTP requests or non-idempotent scripts during replay.Execution Sandboxing: By default, run_python operates via local subprocess execution with restricted timeouts and working directories. It is intended for development and trusted pipelines. Production workloads processing arbitrary user prompts should bind execution to a containerized sandbox (Docker or gVisor).Storage Boundaries: The default trace.py implementation outputs to raw JSONL. This is optimized for auditability up to ~100,000 events per session. Enterprise scale workloads require piping events into an indexed datastore.Model Planning Ceiling: The verification envelope prevents bad code from passing; it cannot force a low-capability model to formulate a mathematically correct plan if its fundamental reasoning fails the task boundary.Tech Stack & Anti-ScopeRuntime: Python 3.11+, asyncio, Pydantic v2, httpxTelemetry Dashboard: React, Vite, TypeScript, Tailwind CSS, React Flow, RechartsLLM Layer: Groq (llama-3.3-70b-versatile), Google Gemini API (gemini-1.5-flash)Deliberate Anti-ScopeNo Vector Databases: VERITY verifies execution state, not semantic retrieval.No Multi-Agent Chat Gossip: Nodes communicate exclusively through typed inputs, outputs, and artifact paths—not unconstrained natural language conversations.No Heavy Infrastructure Requirements: Runs out of the box with zero external database daemons or GPU clusters.
+Open http://localhost:8010 in your browser.CLI ReferenceCommandArgumentsDescriptionverity run<task.yaml> [--watch]Executes a task specification through the full Plan-Execute-Verify cycle.verity bench[--suite <dir>] [--output <path>]Runs the automated benchmark harness across standardized evaluation tasks.verity replay<trace.jsonl> [--strict]Audits a trace ledger, validating all hash linkages and checking disk artifacts.verity serve[--trace <path>] [--port <int>]Serves the SSE backend and web visualizer console.Architectural Constraints & Threat ModelSide-Effect Replay: verity replay audits trace integrity and re-verifies static disk artifacts produced during the run. It does not re-execute live HTTP requests or non-idempotent scripts during replay.Execution Sandboxing: By default, run_python operates via local subprocess execution with restricted timeouts and working directories. For untrusted input in production, bind execution to a containerized sandbox (Docker or gVisor).Storage Boundaries: The default trace.py outputs to raw JSONL, optimal for auditability up to ~10,000 events per session. Enterprise scale workloads require piping events into an indexed datastore.Model Planning Ceiling: The verification envelope prevents invalid outputs from passing; it cannot force a model to formulate a valid plan if its core reasoning fails the task boundary.Tech Stack & Anti-ScopeRuntime: Python 3.11+, asyncio, Pydantic v2, httpxTelemetry Dashboard: React, Vite, TypeScript, Tailwind CSS, React Flow, RechartsLLM Layer: Groq (llama-3.3-70b-versatile), Google Gemini API (gemini-1.5-flash)Deliberate Anti-ScopeNo Vector Databases: VERITY verifies deterministic execution state, not semantic retrieval.No Multi-Agent Chat Gossip: Nodes communicate exclusively through typed inputs, outputs, and artifact paths—never unconstrained natural language conversations.Zero Infrastructure Bloat: Operates locally without background database daemons or external cluster dependencies.
