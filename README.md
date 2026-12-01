@@ -55,7 +55,6 @@ To run it yourself: `python -m verity.bench`
 
 *Note: The `web_extract` latency is skewed by real `http_fetch` network calls to `example.com` and the Gemini API timing out on complex replans. Tool execution time is sub-100ms.*
 
-
 ## 🔍 The Replay Scrubber
 
 Because every event is hash-chained, you can time-travel through an execution. 
@@ -66,56 +65,31 @@ This re-runs the deterministic verify() functions against the historical artifac
 
 🚀 Quick Start
 1. Install
-
 bash
 python -m venv .venv
 # Windows: .\.venv\Scripts\activate | Mac/Linux: source .venv/bin/activate
 pip install -e .
 2. Configure Keys (Groq is free and fast)
-
 bash
 cp .env.example .env
 # Edit .env and add GROQ_API_KEY and GEMINI_API_KEY
 3. Run a task
-
 bash
 verity run bench/tasks/file_ops/write_read_roundtrip/task.yaml --watch
 4. Run the full benchmark
-
 bash
 verity bench
 5. Launch the UI
-
 bash
 cd web && npm install && npm run build && cd ..
 verity serve --trace bench/runs/live/trace.jsonl --port 8010
-### 🐳 Run via Docker
+🐳 Run via Docker
 If you have Docker installed, you can run the entire stack (backend + frontend) with one command:
-```bash
+
+bash
 docker-compose up --build
 Then open http://localhost:8010.
 
-text
-6. Scroll to the bottom and click **Commit changes** (commit directly to `main`).
-
-### Step 2: Push the Docker files from your terminal (1 minute)
-
-Because you just edited the README on GitHub, your local terminal is now "behind" GitHub by 1 commit. We need to pull that change first, then push your new Docker files.
-
-Run these commands in your terminal:
-
-```powershell
-# 1. Pull the README change you just made on GitHub
-git pull origin main
-
-# 2. Stage the 3 new Docker files you just created locally
-git add Dockerfile docker-compose.yml .dockerignore
-
-# 3. Commit them
-git commit -m "feat: add Docker support"
-
-# 4. Push to GitHub
-git push origin main
 🛑 Honest Limitations
 A verifiable runtime is only as good as its verifier. Here is exactly what VERITY does not do well:
 
@@ -139,4 +113,3 @@ LLM: Groq (primary), Gemini (fallback)
 Deliberately excluded: No Docker required. No GPU. No local model weights. No vector DB. No fine-tuning. No auth/chat bloat. Just a laser-focused verifiable execution engine.
 
 Built as a demonstration that AI agents can be rigorous, auditable, and structurally verifiable.
-
