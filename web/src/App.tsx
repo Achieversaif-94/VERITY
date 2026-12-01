@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import ReactFlow, { Background, Controls, Edge, Node } from 'reactflow'
 import 'reactflow/dist/style.css'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
@@ -23,9 +23,10 @@ const STATE_COLORS: Record<NodeState, string> = {
 
 export default function App() {
   const [events, setEvents] = useState<Ev[]>([])
-  const [cursor, setCursor] = useState<number>(-1) // -1 = live tail
+  const [cursor, setCursor] = useState<number>(-1)
   const [selected, setSelected] = useState<string | null>(null)
   const [isMock, setIsMock] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let es: EventSource | null = null;
@@ -35,21 +36,27 @@ export default function App() {
       setIsMock(true);
       try {
         const res = await fetch('/mock_trace.json');
-        if (!res.ok) return;
+        if (!res.ok) {
+          setError(`HTTP ${res.status}: Failed to load mock_trace.json`);
+          return;
+        }
         const text = await res.text();
         const lines = text.split('\n').filter(l => l.trim() !== '');
+        if (lines.length === 0) {
+          setError("mock_trace.json is empty.");
+          return;
+        }
         const evs = lines.map(l => JSON.parse(l));
         setEvents(evs);
         setCursor(evs.length > 0 ? evs[evs.length - 1].seq : -1);
-      } catch (e) {
-        console.error("Failed to load mock trace", e);
+      } catch (e: any) {
+        setError(`Crash: ${e.message}`);
       }
     };
 
     try {
       es = new EventSource('/api/stream');
       
-      // If no events in 2 seconds, assume static hosting
       timeout = setTimeout(() => {
         if (events.length === 0) {
           es?.close();
@@ -70,7 +77,7 @@ export default function App() {
         es?.close();
         fallbackToMock();
       };
-    } catch (e) {
+    } catch (e: any) {
       fallbackToMock();
     }
 
@@ -86,68 +93,73 @@ export default function App() {
   }, [events, cursor])
 
   const { nodes, edges } = useMemo(() => {
-    const planEv = visible.find((e) => e.kind === 'plan_start')
-    if (!planEv) return { nodes: [], edges: [] }
+    try {
+      const planEv = visible.find((e) => e.kind === 'plan_start')
+      if (!planEv || !planEv.payload || !planEv.payload.nodes) return { nodes: [], edges: [] }
 
-    const specs: { id: string; tool: string; deps: string[] }[] = planEv.payload.nodes || []
-    const stateById: Record<string, NodeState> = {}
-    for (const s of specs) stateById[s.id] = 'pending'
-    for (const e of visible) {
-      if (e.kind === 'node_start' && e.node_id) stateById[e.node_id] = 'running'
-      if (e.kind === 'node_end' && e.node_id) {
-        stateById[e.node_id] = (e.payload.state || 'pending') as NodeState
+      const specs: { id: string; tool: string; deps: string[] }[] = planEv.payload.nodes || []
+      const stateById: Record<string, NodeState> = {}
+      for (const s of specs) stateById[s.id] = 'pending'
+      for (const e of visible) {
+        if (e.kind === 'node_start' && e.node_id) stateById[e.node_id] = 'running'
+        if (e.kind === 'node_end' && e.node_id) {
+          stateById[e.node_id] = (e.payload.state || 'pending') as NodeState
+        }
       }
-    }
 
-    const layer: Record<string, number> = {}
-    const visit = (id: string): number => {
-      if (id in layer) return layer[id]
-      const spec = specs.find((s) => s.id === id)
-      if (!spec) return 0
-      const l = spec.deps.length === 0 ? 0 : 1 + Math.max(...spec.deps.map(visit))
-      layer[id] = l
-      return l
-    }
-    specs.forEach((s) => visit(s.id))
-    const perLayer: Record<number, number> = {}
-
-    const rfNodes: Node[] = specs.map((s) => {
-      const l = layer[s.id] || 0
-      const idx = perLayer[l] = (perLayer[l] || 0) + 1
-      return {
-        id: s.id,
-        position: { x: l * 240, y: idx * 100 },
-        data: {
-          label: (
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 11, opacity: 0.6 }}>{s.tool}</div>
-              <div style={{ fontWeight: 600 }}>{s.id}</div>
-              <div style={{ fontSize: 10, opacity: 0.7 }}>{stateById[s.id]}</div>
-            </div>
-          ),
-        },
-        style: {
-          background: STATE_COLORS[stateById[s.id] || 'pending'],
-          color: 'white',
-          border: selected === s.id ? '2px solid #fff' : '1px solid #1e293b',
-          borderRadius: 8,
-          padding: 4,
-          width: 160,
-        },
+      const layer: Record<string, number> = {}
+      const visit = (id: string): number => {
+        if (id in layer) return layer[id]
+        const spec = specs.find((s) => s.id === id)
+        if (!spec) return 0
+        const l = spec.deps.length === 0 ? 0 : 1 + Math.max(...spec.deps.map(visit))
+        layer[id] = l
+        return l
       }
-    })
+      specs.forEach((s) => visit(s.id))
+      const perLayer: Record<number, number> = {}
 
-    const rfEdges: Edge[] = []
-    for (const s of specs) {
-      for (const d of s.deps) {
-        rfEdges.push({
-          id: `${d}->${s.id}`, source: d, target: s.id,
-          animated: stateById[s.id] === 'running',
-          style: { stroke: '#475569' },
-        })
+      const rfNodes: Node[] = specs.map((s) => {
+        const l = layer[s.id] || 0
+        const idx = perLayer[l] = (perLayer[l] || 0) + 1
+        return {
+          id: s.id,
+          position: { x: l * 240, y: idx * 100 },
+          data: {
+            label: (
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 11, opacity: 0.6 }}>{s.tool}</div>
+                <div style={{ fontWeight: 600 }}>{s.id}</div>
+                <div style={{ fontSize: 10, opacity: 0.7 }}>{stateById[s.id]}</div>
+              </div>
+            ),
+          },
+          style: {
+            background: STATE_COLORS[stateById[s.id] || 'pending'],
+            color: 'white',
+            border: selected === s.id ? '2px solid #fff' : '1px solid #1e293b',
+            borderRadius: 8,
+            padding: 4,
+            width: 160,
+          },
+        }
+      })
+
+      const rfEdges: Edge[] = []
+      for (const s of specs) {
+        for (const d of s.deps) {
+          rfEdges.push({
+            id: `${d}->${s.id}`, source: d, target: s.id,
+            animated: stateById[s.id] === 'running',
+            style: { stroke: '#475569' },
+          })
+        }
       }
+      return { nodes: rfNodes, edges: rfEdges }
+    } catch (err) {
+      console.error("DAG parse error:", err);
+      return { nodes: [], edges: [] };
     }
-    return { nodes: rfNodes, edges: rfEdges }
   }, [visible, selected])
 
   const selectedEv = useMemo(() => {
@@ -172,7 +184,7 @@ export default function App() {
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', height: '100vh', background: '#0b1220' }}>
-      <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <header style={{ padding: '10px 16px', borderBottom: '1px solid #1e293b', display: 'flex', justifyContent: 'space-between' }}>
           <div style={{ fontWeight: 700, letterSpacing: 2 }}>VERITY // CONSOLE</div>
           <div style={{ fontSize: 12, opacity: 0.7 }}>
@@ -180,12 +192,19 @@ export default function App() {
           </div>
         </header>
 
-        <div style={{ flex: 1 }}>
-          <ReactFlow nodes={nodes} edges={edges} fitView onNodeClick={(_, n) => setSelected(n.id)}>
-            <Background color="#1e293b" gap={20} />
-            <Controls />
-          </ReactFlow>
-        </div>
+        {error ? (
+          <div style={{ padding: 20, color: '#ef4444' }}>
+            <h2>Failed to load trace</h2>
+            <p>{error}</p>
+          </div>
+        ) : (
+          <div style={{ flex: 1, minHeight: 0 }}>
+            <ReactFlow nodes={nodes} edges={edges} fitView onNodeClick={(_, n) => setSelected(n.id)}>
+              <Background color="#1e293b" gap={20} />
+              <Controls />
+            </ReactFlow>
+          </div>
+        )}
 
         <footer style={{ padding: 10, borderTop: '1px solid #1e293b' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
