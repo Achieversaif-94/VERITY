@@ -25,44 +25,80 @@ export default function App() {
   const [events, setEvents] = useState<Ev[]>([])
   const [cursor, setCursor] = useState<number>(-1) // -1 = live tail
   const [selected, setSelected] = useState<string | null>(null)
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const [isMock, setIsMock] = useState(false)
 
   useEffect(() => {
-    const es = new EventSource('/api/stream')
-    es.onmessage = (m) => {
+    let es: EventSource | null = null;
+    let timeout: ReturnType<typeof setTimeout>;
+
+    const fallbackToMock = async () => {
+      setIsMock(true);
       try {
-        const ev = JSON.parse(m.data)
-        setEvents((prev) => [...prev, ev])
-      } catch {}
+        const res = await fetch('/mock_trace.json');
+        if (!res.ok) return;
+        const text = await res.text();
+        const lines = text.split('\n').filter(l => l.trim() !== '');
+        const evs = lines.map(l => JSON.parse(l));
+        setEvents(evs);
+        setCursor(evs.length > 0 ? evs[evs.length - 1].seq : -1);
+      } catch (e) {
+        console.error("Failed to load mock trace", e);
+      }
+    };
+
+    try {
+      es = new EventSource('/api/stream');
+      
+      // If no events in 2 seconds, assume static hosting
+      timeout = setTimeout(() => {
+        if (events.length === 0) {
+          es?.close();
+          fallbackToMock();
+        }
+      }, 2000);
+
+      es.onmessage = (m) => {
+        clearTimeout(timeout);
+        try {
+          const ev = JSON.parse(m.data);
+          setEvents((prev) => [...prev, ev]);
+        } catch {}
+      };
+      
+      es.onerror = () => {
+        clearTimeout(timeout);
+        es?.close();
+        fallbackToMock();
+      };
+    } catch (e) {
+      fallbackToMock();
     }
-    return () => es.close()
+
+    return () => {
+      clearTimeout(timeout);
+      es?.close();
+    };
   }, [])
 
-  // Derive visible events up to cursor
   const visible = useMemo(() => {
     if (cursor < 0) return events
     return events.filter((e) => e.seq <= cursor)
   }, [events, cursor])
 
-  // Build DAG nodes + edges from plan_start + node_end events
   const { nodes, edges } = useMemo(() => {
     const planEv = visible.find((e) => e.kind === 'plan_start')
     if (!planEv) return { nodes: [], edges: [] }
 
-    const specs: { id: string; tool: string; deps: string[] }[] = planEv.payload.nodes
+    const specs: { id: string; tool: string; deps: string[] }[] = planEv.payload.nodes || []
     const stateById: Record<string, NodeState> = {}
-    const resultById: Record<string, Ev> = {}
     for (const s of specs) stateById[s.id] = 'pending'
     for (const e of visible) {
       if (e.kind === 'node_start' && e.node_id) stateById[e.node_id] = 'running'
       if (e.kind === 'node_end' && e.node_id) {
-        const st = (e.payload.state || 'pending') as NodeState
-        stateById[e.node_id] = st
-        resultById[e.node_id] = e
+        stateById[e.node_id] = (e.payload.state || 'pending') as NodeState
       }
     }
 
-    // Simple layered layout (topological)
     const layer: Record<string, number> = {}
     const visit = (id: string): number => {
       if (id in layer) return layer[id]
@@ -105,9 +141,7 @@ export default function App() {
     for (const s of specs) {
       for (const d of s.deps) {
         rfEdges.push({
-          id: `${d}->${s.id}`,
-          source: d,
-          target: s.id,
+          id: `${d}->${s.id}`, source: d, target: s.id,
           animated: stateById[s.id] === 'running',
           style: { stroke: '#475569' },
         })
@@ -116,21 +150,18 @@ export default function App() {
     return { nodes: rfNodes, edges: rfEdges }
   }, [visible, selected])
 
-  // Evidence for selected node
   const selectedEv = useMemo(() => {
     if (!selected) return null
     return visible.find((e) => e.kind === 'node_end' && e.node_id === selected) || null
   }, [visible, selected])
 
-  // Cost HUD
   const { totalTokens, spark } = useMemo(() => {
     let t = 0
     const points: { i: number; tokens: number }[] = []
     let idx = 0
     for (const e of visible) {
       if (e.kind === 'llm_call') {
-        const p = e.payload
-        t += (p.prompt_tokens || 0) + (p.completion_tokens || 0)
+        t += (e.payload.prompt_tokens || 0) + (e.payload.completion_tokens || 0)
         points.push({ i: idx++, tokens: t })
       }
     }
@@ -145,7 +176,7 @@ export default function App() {
         <header style={{ padding: '10px 16px', borderBottom: '1px solid #1e293b', display: 'flex', justifyContent: 'space-between' }}>
           <div style={{ fontWeight: 700, letterSpacing: 2 }}>VERITY // CONSOLE</div>
           <div style={{ fontSize: 12, opacity: 0.7 }}>
-            {events.length} events {cursor >= 0 ? `· scrub @ ${cursor}` : '· LIVE'}
+            {events.length} events {cursor >= 0 ? `· scrub @ ${cursor}` : '· LIVE'} {isMock && '(Mock Mode)'}
           </div>
         </header>
 
@@ -159,11 +190,7 @@ export default function App() {
         <footer style={{ padding: 10, borderTop: '1px solid #1e293b' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <button onClick={() => setCursor(-1)} style={btnStyle(cursor === -1)}>LIVE</button>
-            <input
-              type="range" min={0} max={maxSeq} value={cursor < 0 ? maxSeq : cursor}
-              onChange={(e) => setCursor(Number(e.target.value))}
-              style={{ flex: 1 }}
-            />
+            <input type="range" min={0} max={maxSeq} value={cursor < 0 ? maxSeq : cursor} onChange={(e) => setCursor(Number(e.target.value))} style={{ flex: 1 }} />
           </div>
         </footer>
       </div>
@@ -181,11 +208,6 @@ export default function App() {
                 <div style={{ wordBreak: 'break-all' }}><b>sha256:</b> {selectedEv.payload.sha}</div>
               </>
             )}
-            {selectedEv.payload.metadata && Object.keys(selectedEv.payload.metadata).length > 0 && (
-              <pre style={{ marginTop: 8, whiteSpace: 'pre-wrap', fontSize: 11, opacity: 0.7 }}>
-                {JSON.stringify(selectedEv.payload.metadata, null, 2)}
-              </pre>
-            )}
           </div>
         ) : (
           <div style={{ fontSize: 12, opacity: 0.5 }}>click a node</div>
@@ -197,9 +219,7 @@ export default function App() {
         <div style={{ height: 80, marginTop: 8 }}>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={spark}>
-              <XAxis dataKey="i" hide />
-              <YAxis hide />
-              <Tooltip />
+              <XAxis dataKey="i" hide /><YAxis hide /><Tooltip />
               <Line type="monotone" dataKey="tokens" stroke="#10b981" dot={false} strokeWidth={2} />
             </LineChart>
           </ResponsiveContainer>
