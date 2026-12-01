@@ -89,6 +89,33 @@ verity bench
 bash
 cd web && npm install && npm run build && cd ..
 verity serve --trace bench/runs/live/trace.jsonl --port 8010
+### 🐳 Run via Docker
+If you have Docker installed, you can run the entire stack (backend + frontend) with one command:
+```bash
+docker-compose up --build
+Then open http://localhost:8010.
+
+text
+6. Scroll to the bottom and click **Commit changes** (commit directly to `main`).
+
+### Step 2: Push the Docker files from your terminal (1 minute)
+
+Because you just edited the README on GitHub, your local terminal is now "behind" GitHub by 1 commit. We need to pull that change first, then push your new Docker files.
+
+Run these commands in your terminal:
+
+```powershell
+# 1. Pull the README change you just made on GitHub
+git pull origin main
+
+# 2. Stage the 3 new Docker files you just created locally
+git add Dockerfile docker-compose.yml .dockerignore
+
+# 3. Commit them
+git commit -m "feat: add Docker support"
+
+# 4. Push to GitHub
+git push origin main
 🛑 Honest Limitations
 A verifiable runtime is only as good as its verifier. Here is exactly what VERITY does not do well:
 
