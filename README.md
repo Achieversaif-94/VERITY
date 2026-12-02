@@ -2,7 +2,11 @@
 
 > **"Stop trusting your agents. Verify them."**
 
-Most autonomous AI agent frameworks run on a "trust me, bro" architecture. The LLM does a task, generates a text response, and the framework marks it green. If the model hallucinated, silently failed, or lied, you won't find out until it's too late. 
+[![CI](https://github.com/Achieversaif-94/VERITY/actions/workflows/ci.yml/badge.svg)](https://github.com/Achieversaif-94/VERITY/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/LIVE_DEMO-Play_with_the_Console-brightgreen?style=for-the-badge&logo=vercel)](https://verity-eight-fawn.vercel.app/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+
+Most autonomous AI agent frameworks run on a "trust me, bro" architecture. The LLM does a task, generates a text response, and the framework marks it green. If the model hallucinated, silently failed, or lied, you won't find out until it's too late.
 
 VERITY is a different kind of runtime. It enforces a single, non-negotiable invariant:
 
@@ -54,40 +58,43 @@ To run it yourself: `python -m verity.bench`
 
 *Note: The `web_extract` latency is skewed by real `http_fetch` network calls to `example.com` and the Gemini API timing out on complex replans. Tool execution time is sub-100ms.*
 
-
 ## 🔍 The Replay Scrubber
 
 Because every event is hash-chained, you can time-travel through an execution. 
 
 ```bash
 verity replay traces/20261130-120000.jsonl
-This re-runs the deterministic verify() functions against the historical artifacts on disk. It proves the execution wasn't tampered with. In the web console, you can drag the bottom slider like a video player to watch the DAG build state-by-state, inspecting the exact SHA-256 of the artifact at that millisecond.
+This re-runs the deterministic verify() functions against the historical artifacts on disk. It proves the execution wasn't tampered with.
+
+In the live Web Console, you can drag the bottom slider like a video player to watch the DAG build state-by-state, inspecting the exact SHA-256 of the artifact at that millisecond.
 
 🚀 Quick Start
 1. Install
-
 bash
 python -m venv .venv
 # Windows: .\.venv\Scripts\activate | Mac/Linux: source .venv/bin/activate
 pip install -e .
 2. Configure Keys (Groq is free and fast)
-
 bash
 cp .env.example .env
 # Edit .env and add GROQ_API_KEY and GEMINI_API_KEY
 3. Run a task
-
 bash
 verity run bench/tasks/file_ops/write_read_roundtrip/task.yaml --watch
 4. Run the full benchmark
-
 bash
 verity bench
-5. Launch the UI
-
+5. Launch the UI Locally
 bash
 cd web && npm install && npm run build && cd ..
 verity serve --trace bench/runs/live/trace.jsonl --port 8010
+🐳 Run via Docker
+If you have Docker installed, you can run the entire stack (backend + frontend) with a single command:
+
+bash
+docker-compose up --build
+Then open http://localhost:8010 in your browser.
+
 🛑 Honest Limitations
 A verifiable runtime is only as good as its verifier. Here is exactly what VERITY does not do well:
 
@@ -108,7 +115,6 @@ Frontend: React, Vite, TypeScript, Tailwind, React Flow, Recharts
 
 LLM: Groq (primary), Gemini (fallback)
 
-Deliberately excluded: No Docker required. No GPU. No local model weights. No vector DB. No fine-tuning. No auth/chat bloat. Just a laser-focused verifiable execution engine.
+Deliberately excluded: No Docker required for local dev (though provided for production). No GPU. No local model weights. No vector DB. No fine-tuning. No auth/chat bloat. Just a laser-focused verifiable execution engine.
 
 Built as a demonstration that AI agents can be rigorous, auditable, and structurally verifiable.
-
