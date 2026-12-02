@@ -61,40 +61,30 @@ This re-runs the deterministic verify() functions against the recorded artifacts
 
 In the live Web Console, you can drag the replay scrubber to step through the DAG state-by-state.
 
-Getting Started
-1. Installation
-bash
+## Getting Started
+
+### 1. Run the offline test suite (No API keys required)
+You can verify the invariant and adversarial tests instantly without configuring any external APIs:
+```bash
 python -m venv .venv
 # Windows: .\.venv\Scripts\activate | Mac/Linux: source .venv/bin/activate
 pip install -e .
-2. Configuration
+pytest -q
+2. Configure LLM Keys
 bash
 cp .env.example .env
 # Edit .env and add GROQ_API_KEY and GEMINI_API_KEY
-3. Execution
-Run a single task with live logging:
-
-bash
-verity run bench/tasks/file_ops/write_read_roundtrip/task.yaml --watch
-Run the full benchmark:
-
+3. Run the benchmark (with live vs. mock tasks)
 bash
 verity bench
-Run with strict mode (disables LLM replanning, aborts on first failure):
-
+4. Launch the UI (Live mode)
 bash
-verity bench --strict
-Launch the local UI:
-
+verity bench --root bench/tasks/file_ops # Generates a trace file
+# Start the server pointing to the generated trace
+verity serve --trace traces/<latest_trace>.jsonl --port 8010
+5. Docker Distribution
 bash
-cd web && npm install && npm run build && cd ..
-verity serve --trace bench/runs/live/trace.jsonl --port 8010
-4. Docker Distribution
-A Dockerfile and docker-compose.yml are provided to bundle the backend and frontend for distribution:
-
-bash
-docker-compose up --build
-This runs the application on http://localhost:8010.
+docker compose up --build
 
 Limitations
 No secure sandbox. run_python uses subprocess.run. It is not isolated against malicious code. Do not use it to execute untrusted LLM outputs without an external sandbox (e.g., gVisor, Docker).
