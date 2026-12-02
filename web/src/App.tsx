@@ -15,7 +15,6 @@ export default function App() {
   const [cursor, setCursor] = useState<number>(-1)
   const [selected, setSelected] = useState<string | null>(null)
   const [isMock, setIsMock] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let es: EventSource | null = null;
@@ -25,39 +24,45 @@ export default function App() {
       setIsMock(true);
       try {
         const res = await fetch('/mock_trace.json');
-        if (!res.ok) { setError(`HTTP ${res.status}: Failed to load mock_trace.json`); return; }
+        if (!res.ok) return;
         const text = await res.text();
-        const lines = text.split('\n').filter(l => l.trim() !== '');
-        const evs = lines.map(l => JSON.parse(l));
+        const evs = text.split('\n').filter(l => l.trim() !== '').map(l => JSON.parse(l));
         setEvents(evs);
         setCursor(evs.length > 0 ? evs[evs.length - 1].seq : -1);
-      } catch (e: any) { setError(`Crash: ${e.message}`); }
+      } catch (e) {}
     };
 
     try {
       es = new EventSource('/api/stream');
-      timeout = setTimeout(() => {
-        if (events.length === 0) { es?.close(); fallbackToMock(); }
-      }, 2000);
-      es.onmessage = (m) => {
-        clearTimeout(timeout);
-        try { setEvents((prev) => [...prev, JSON.parse(m.data)]); } catch {}
-      };
+      timeout = setTimeout(() => { if (events.length === 0) { es?.close(); fallbackToMock(); } }, 2000);
+      es.onmessage = (m) => { clearTimeout(timeout); try { setEvents(prev => [...prev, JSON.parse(m.data)]); } catch {} };
       es.onerror = () => { clearTimeout(timeout); es?.close(); fallbackToMock(); };
-    } catch (e: any) { fallbackToMock(); }
-
+    } catch (e) { fallbackToMock(); }
     return () => { clearTimeout(timeout); es?.close(); };
   }, [])
 
-  const visible = useMemo(() => cursor < 0 ? events : events.filter((e) => e.seq <= cursor), [events, cursor])
+  const visible = useMemo(() => cursor < 0 ? events : events.filter(e => e.seq <= cursor), [events, cursor])
 
   const { nodes, edges } = useMemo(() => {
-    const planEv = visible.find((e) => e.kind === 'plan_start')
-    if (!planEv || !planEv.payload || !planEv.payload.nodes) return { nodes: [], edges: [] }
+    // 1. Find the latest plan state (accounting for replans)
+    let planNodes: any[] = [];
+    let replannedAdds: string[] = [];
+    let replannedRemoves: string[] = [];
 
-    // Robust parsing: handles both strings and objects
-    const rawNodes = planEv.payload.nodes;
-    const specs: { id: string; tool: string; deps: string[] }[] = rawNodes.map((n: any) => {
+    for (const e of visible) {
+      if (e.kind === 'plan_start') planNodes = e.payload.nodes || [];
+      if (e.kind === 'replan' && e.payload.diff) {
+        // Track what the LLM added/removed for visual flair
+        const adds = e.payload.diff.add || [];
+        const removes = e.payload.diff.remove || [];
+        adds.forEach((n: any) => replannedAdds.push(n.id));
+        removes.forEach((id: string) => replannedRemoves.push(id));
+      }
+    }
+
+    if (!planNodes.length) return { nodes: [], edges: [] }
+
+    const specs: { id: string; tool: string; deps: string[] }[] = planNodes.map((n: any) => {
       if (typeof n === 'string') return { id: n, tool: 'unknown', deps: [] };
       return { id: n.id, tool: n.tool || 'unknown', deps: n.deps || [] };
     });
@@ -69,6 +74,7 @@ export default function App() {
       if (e.kind === 'node_end' && e.node_id) stateById[e.node_id] = (e.payload.state || 'pending') as NodeState
     }
 
+    // Layout engine
     const layer: Record<string, number> = {}
     const visit = (id: string): number => {
       if (id in layer) return layer[id]
@@ -84,6 +90,10 @@ export default function App() {
     const rfNodes: Node[] = specs.map((s) => {
       const l = layer[s.id] || 0
       const idx = perLayer[l] = (perLayer[l] || 0) + 1
+      
+      const isNew = replannedAdds.includes(s.id);
+      const isDeleted = replannedRemoves.includes(s.id);
+
       return {
         id: s.id,
         position: { x: l * 240, y: idx * 100 },
@@ -91,12 +101,18 @@ export default function App() {
           label: (
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontSize: 11, opacity: 0.6 }}>{s.tool}</div>
-              <div style={{ fontWeight: 600 }}>{s.id}</div>
+              <div style={{ fontWeight: 600 }}>{s.id} {isNew && '✨'}</div>
               <div style={{ fontSize: 10, opacity: 0.7 }}>{stateById[s.id]}</div>
             </div>
           ),
         },
-        style: { background: STATE_COLORS[stateById[s.id] || 'pending'], color: 'white', border: selected === s.id ? '2px solid #fff' : '1px solid #1e293b', borderRadius: 8, padding: 4, width: 160 },
+        style: {
+          background: STATE_COLORS[stateById[s.id] || 'pending'],
+          color: 'white',
+          border: selected === s.id ? '2px solid #fff' : (isNew ? '2px dashed #fcd34d' : '1px solid #1e293b'),
+          borderRadius: 8, padding: 4, width: 160,
+          opacity: isDeleted ? 0.4 : 1,
+        },
       }
     })
 
@@ -111,7 +127,7 @@ export default function App() {
 
   const selectedEv = useMemo(() => selected ? visible.find((e) => e.kind === 'node_end' && e.node_id === selected) || null : null, [visible, selected])
   const { totalTokens, spark } = useMemo(() => {
-    let t = 0; const points: { i: number; tokens: number }[] = []; let idx = 0;
+    let t = 0; const points: { i: number, tokens: number }[] = []; let idx = 0;
     for (const e of visible) { if (e.kind === 'llm_call') { t += (e.payload.prompt_tokens || 0) + (e.payload.completion_tokens || 0); points.push({ i: idx++, tokens: t }); } }
     return { totalTokens: t, spark: points }
   }, [visible])
@@ -124,16 +140,12 @@ export default function App() {
           <div style={{ fontWeight: 700, letterSpacing: 2 }}>VERITY // CONSOLE</div>
           <div style={{ fontSize: 12, opacity: 0.7 }}>{events.length} events {cursor >= 0 ? `· scrub @ ${cursor}` : '· LIVE'} {isMock && '(Mock Mode)'}</div>
         </header>
-        {error ? (
-          <div style={{ padding: 20, color: '#ef4444' }}><h2>Failed to load trace</h2><p>{error}</p></div>
-        ) : (
-          <div style={{ flex: 1, minHeight: 0, position: 'relative' }}> {/* Added position: relative for React Flow */}
-            <ReactFlow nodes={nodes} edges={edges} fitView onNodeClick={(_, n) => setSelected(n.id)}>
-              <Background color="#1e293b" gap={20} />
-              <Controls />
-            </ReactFlow>
-          </div>
-        )}
+        <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+          <ReactFlow nodes={nodes} edges={edges} fitView onNodeClick={(_, n) => setSelected(n.id)}>
+            <Background color="#1e293b" gap={20} />
+            <Controls />
+          </ReactFlow>
+        </div>
         <footer style={{ padding: 10, borderTop: '1px solid #1e293b' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <button onClick={() => setCursor(-1)} style={btnStyle(cursor === -1)}>LIVE</button>
