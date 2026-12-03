@@ -1,7 +1,6 @@
 """Runs one task. Emits trace events. Enforces budget. Never trusts output text."""
 from __future__ import annotations
 
-import hashlib
 import shutil
 import time
 from dataclasses import dataclass
@@ -52,8 +51,8 @@ def execute_task(task: Task, ctx: ToolContext) -> ExecResult:
         return ExecResult("aborted", ev, None, elapsed)
 
     # --- CONTENT-ADDRESSED STORAGE (CAS) ---
-    # Copy the artifact to an immutable blob store so downstream nodes can't overwrite it.
-    cas_dir = Path(".verity/blobs")
+    # Use an absolute path based on the artifact_dir to prevent CWD confusion
+    cas_dir = ctx.artifact_dir.parent / ".verity" / "blobs"
     cas_dir.mkdir(parents=True, exist_ok=True)
     cas_path = cas_dir / ev.artifact_sha256
     if not cas_path.exists():
