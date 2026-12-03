@@ -1,0 +1,15 @@
+id: web_extract_local
+category: web_extract
+tasks:
+- id: w
+  tool: write_file
+  inputs:
+    path: cached.html
+    content: "<html><body><h1>Product: Widget</h1><p class=\"price\">$29.99</p></body></html>"
+- id: g
+  tool: grep
+  inputs:
+    path: cached.html
+    pattern: "\\$[0-9]+\\.[0-9]{2}"
+    expected_count: 1
+  deps: [w]

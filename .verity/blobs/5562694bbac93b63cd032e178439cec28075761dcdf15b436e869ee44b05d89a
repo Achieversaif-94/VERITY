@@ -1,0 +1,1 @@
+{"stdout": "", "stderr": "  File \"<string>\", line 1\r\n    html=open('page.html').read()\\nrows=html.count('<tr>')\\nopen('count.txt','w').write(str(rows))\\nprint('rows',rows)\r\n                                  ^\r\nSyntaxError: unexpected character after line continuation character\r\n", "returncode": 1}

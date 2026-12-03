@@ -1,0 +1,1 @@
+{"stdout": "", "stderr": "  File \"<string>\", line 1\r\n    import csv\\nrows=list(csv.DictReader(open('d.csv')))\\ntotal=sum(int(r['a']) for r in rows)\\nopen('out.txt','w').write(str(total))\\nprint('wrote',total)\r\n               ^\r\nSyntaxError: unexpected character after line continuation character\r\n", "returncode": 1}

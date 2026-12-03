@@ -102,7 +102,7 @@ def cmd_bench(args: argparse.Namespace) -> int:
         print("🚨 STRICT MODE: Replanning disabled for benchmark.")
     
     max_replans = 0 if args.strict else 3
-    s = run_bench(roots, out, max_replans=max_replans, on_progress=_log)
+    s = run_bench(roots, out, max_replans=max_replans, baseline=args.baseline, on_progress=_log)
     print()
     print(render_markdown(s))
     print(f"trace: {s.trace_path}")
@@ -191,6 +191,7 @@ def main() -> int:
     p_bench.add_argument("--root", default="bench/tasks")
     p_bench.add_argument("--out", default="bench/runs")
     p_bench.add_argument("--strict", action="store_true", help="Disable LLM replanning")
+    p_bench.add_argument("--baseline", action="store_true", help="Run unverified LLM baseline to measure false positives")
     p_bench.set_defaults(func=cmd_bench)
 
     p_replay = sub.add_parser("replay", help="replay a recorded trace")

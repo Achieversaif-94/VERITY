@@ -45,17 +45,21 @@ Example output:
 """
 
 
-def apply_diff(plan: Plan, diff: ReplanDiff) -> Plan:
+def apply_diff(plan: Plan, diff: ReplanDiff, states: dict[str, str] | None = None) -> Plan:
     by_id = {t.id: t for t in plan.tasks}
 
     for rid in diff.remove:
         if rid not in by_id:
             raise ReplanError(f"remove: unknown id {rid}")
+        if states and states.get(rid) == "passed":
+            raise ReplanError(f"remove: node {rid} already passed, cannot delete")
         by_id.pop(rid)
 
     for mid in diff.modify:
         if mid not in by_id:
             raise ReplanError(f"modify: unknown id {mid}")
+        if states and states.get(mid) == "passed":
+            raise ReplanError(f"modify: node {mid} already passed, cannot modify")
 
     for new in diff.add:
         if new.id in by_id:
@@ -98,7 +102,7 @@ def replan(
                 _SYSTEM, user, ReplanDiff,
                 tracer=tracer, node_id=failed_node_id,
             )
-            new_plan = apply_diff(plan, diff)
+            new_plan = apply_diff(plan, diff, states={})
             tracer.emit(
                 "replan",
                 node_id=failed_node_id,
