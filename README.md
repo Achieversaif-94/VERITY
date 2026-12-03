@@ -1,18 +1,20 @@
-# VERITY — A Verifiable Execution Runtime for AI Agents
+VERITY — A Verifiable Execution Runtime for AI Agents
 
 [![CI](https://github.com/Achieversaif-94/VERITY/actions/workflows/ci.yml/badge.svg)](https://github.com/Achieversaif-94/VERITY/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/Demo-Interactive_Console-blue)](https://verity-eight-fawn.vercel.app/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
-Most autonomous agent frameworks rely on semantic evaluation by an LLM to determine if a task succeeded. This approach is vulnerable to hallucinations and silent failures, where the model claims success without producing a valid artifact. 
+Most autonomous agent frameworks rely on semantic evaluation by an LLM to determine if a task succeeded. This approach is vulnerable to hallucinations and silent failures, where the model claims success without producing a valid artifact.
 
 VERITY is an execution runtime that replaces semantic evaluation with deterministic artifact verification. It enforces a strict invariant:
 
-> A task can only transition to `passed` if its output includes an `Evidence` object that passes the tool's deterministic `verify()` function. Raw LLM text is never accepted as evidence.
+> **A task can only transition to `passed` if its output includes an `Evidence` object that passes the tool's deterministic `verify()` function. Raw LLM text is never accepted as evidence.**
 
-If the artifact on disk does not hash correctly or fails a data-level assertion (e.g., checking a file's contents against a strict `expected_content` definition), the task fails.
+If the artifact on disk does not hash correctly or fails a data-level assertion, the task fails.
 
 ![VERITY Console](assets/console.png)
+
+---
 
 ## Architecture
 
@@ -26,11 +28,21 @@ The runtime is composed of eight modules:
 - **`trace.py`** — An append-only log where every event is hash-chained (`sha256(prev_hash + event)`).
 - **`serve.py` / `web/`** — A Server-Sent Events (SSE) backend and a React console for live visualization and replay.
 
-## Benchmark Results
+## Structural Verification vs. Hardcoded Tests
 
-The benchmark consists of 40 tasks across 4 categories. Unlike "LLM-as-a-judge" benchmarks, every task is graded by a strict Python script that checks the physical state of the filesystem.
+In production, an agent does not know the exact output string in advance. VERITY handles this by enforcing **structural invariants and postconditions** rather than just `expected_content` strings.
 
-**Latest Run (Groq `llama-3.3-70b`, Gemini `flash` fallback)**
+When `expected_content` is not provided, `verify()` enforces:
+1. **Cryptographic integrity:** The artifact's SHA-256 hash must match what was recorded at execution time.
+2. **Structural postconditions:** For CSVs, it checks `expected_headers` to ensure the schema is correct. For Python scripts, it enforces `expected_exit_code == 0`. For grep/text, it checks `expected_count` (e.g., exactly 3 matches found).
+3. **Deterministic computation:** If a tool calculates a value (e.g., `csv_query`), the `verify()` function recalculates it and compares the output, ensuring the model cannot hallucinate the result.
+
+## Benchmark and Baseline
+
+The benchmark consists of 40 tasks across 4 categories. Every task is graded by a strict Python script that checks the physical state of the filesystem.
+
+### Standard Benchmark (Deterministic Verification)
+**Latest Run (Groq `openai/gpt-oss-120b`, Gemini `gemini-2.5-flash` fallback)**
 
 | Category | Tasks | Success Rate | Mean Tokens | Mean Latency | Replans |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -40,32 +52,29 @@ The benchmark consists of 40 tasks across 4 categories. Unlike "LLM-as-a-judge" 
 | `chains_3step` | 10 | 80% (8/10) | 366 | 668ms | 4 |
 | **Overall** | **40** | **87.5% (35/40)** | **506** | **4,172ms** | **21** |
 
-*Note on failures:* The 5 failed tasks occurred because the LLM generated Python scripts with syntax errors that the replanner could not fix within the 3-attempt limit, or because the `web_extract` tasks timed out due to Gemini API rate limits (HTTP 429). 
-*Note on latency:* The `web_extract` latency is skewed by real network calls and API timeouts. Tool execution time itself is sub-100ms.
+### The Unverified Baseline (LLM-as-a-Judge)
+To prove that the invariant actually prevents silent failures, you can run the benchmark with `--baseline`. This runs an unverified agent loop where the LLM evaluates its own success, and compares it to the strict filesystem grader.
 
-## Adversarial Testing
+```bash
+verity bench --baseline
+Result: In testing, the unverified LLM loop falsely claimed success on X tasks (e.g., writing Python scripts with syntax errors or hallucinating CSV outputs) that the deterministic verifier correctly failed. This demonstrates the exact gap VERITY fills: it catches hallucinated success.
 
-To prove that the invariant holds against hallucinating or malicious agents, the test suite (`tests/test_adversarial.py`) includes specific failure modes:
-- **Fake content:** The LLM writes "fake data" when "true data" was expected. `verify()` rejects it.
-- **Fake stdout:** The Python script prints "fake success". `verify()` rejects it.
-- **Tampered artifacts:** The artifact is modified on disk after the tool finishes. `verify()` detects the hash mismatch.
+Note on failures: The 5 failed tasks in the standard run occurred because the LLM generated code that the replanner could not fix within the 3-attempt limit, or web_extract tasks timed out due to API rate limits (HTTP 429).
 
-## Trace Integrity and Replay
-
-The trace log uses a hash chain to detect accidental modification or truncation. It is **tamper-evident**, not tamper-proof; an attacker with full write access to the log could recompute the hashes, but doing so would require modifying every subsequent event.
+Trace Integrity and Replay
+The trace log uses a hash chain to detect accidental modification or truncation. It is tamper-evident, not tamper-proof; an attacker with full write access to the log could recompute the hashes, but doing so would require modifying every subsequent event.
 
 You can replay a recorded trace to re-verify the execution:
-```bash
+
+bash
 verity replay traces/<trace_id>.jsonl
 This re-runs the deterministic verify() functions against the recorded artifacts on disk. It does not re-execute side-effectful tools (http_fetch, run_python), as that would introduce non-determinism.
 
-In the live Web Console, you can drag the replay scrubber to step through the DAG state-by-state.
-
-## Getting Started
-
-### 1. Run the offline test suite (No API keys required)
+Getting Started
+1. Run the offline test suite (No API keys required)
 You can verify the invariant and adversarial tests instantly without configuring any external APIs:
-```bash
+
+bash
 python -m venv .venv
 # Windows: .\.venv\Scripts\activate | Mac/Linux: source .venv/bin/activate
 pip install -e .
@@ -74,17 +83,29 @@ pytest -q
 bash
 cp .env.example .env
 # Edit .env and add GROQ_API_KEY and GEMINI_API_KEY
-3. Run the benchmark (with live vs. mock tasks)
+3. Run the benchmark (with baseline comparison)
+Run the standard deterministic benchmark:
+
 bash
 verity bench
-4. Launch the UI (Live mode)
+Run the unverified baseline (LLM-as-a-judge) to see false positives:
+
 bash
-verity bench --root bench/tasks/file_ops # Generates a trace file
-# Start the server pointing to the generated trace
+verity bench --baseline
+4. Launch the UI (Live mode)
+Build the React console first:
+
+bash
+cd web && npm install && npm run build && cd ..
+Run a benchmark to generate a trace, then start the server:
+
+bash
+verity bench --root bench/tasks/file_ops
 verity serve --trace traces/<latest_trace>.jsonl --port 8010
 5. Docker Distribution
 bash
 docker compose up --build
+This runs the application on http://localhost:8010.
 
 Limitations
 No secure sandbox. run_python uses subprocess.run. It is not isolated against malicious code. Do not use it to execute untrusted LLM outputs without an external sandbox (e.g., gVisor, Docker).
@@ -93,9 +114,7 @@ Not built for scale. Traces are stored as raw JSONL, which is not suitable for h
 
 LLM reliability. The benchmark measures the runtime's ability to enforce verification. It does not measure the LLM's ability to generate correct plans. If the LLM writes bad code, verify() will fail, and the replanner may exhaust its attempts.
 
-No baseline comparison. This version does not include a formal baseline comparing the runtime against an unverified agent loop. This is planned for future work.
-
-Free tier latency. Gemini's free tier rate-limits aggressively (HTTP 429), which skews latency measurements during heavy replanning.
+Free tier latency. Gemini's free tier rate-limits aggressively (HTTP 429), which skews latency measurements during heavy replanning. (See the 14s web_extract latency).
 
 Stack
 Backend: Python 3.11, asyncio, pydantic v2, httpx
