@@ -6,11 +6,11 @@
 
 Most autonomous agent frameworks rely on an LLM to evaluate if a task succeeded. This is a problem. If an agent writes a Python script that crashes but the LLM hallucinates a text response saying "I finished," a standard framework marks it as `PASSED`. You don't find out until production breaks.
 
-I built VERITY to solve this during my own studies. It is an execution runtime that enforces one strict rule:
+I built VERITY to solve this. It is an execution runtime that enforces one strict rule:
 
 > **A task can only transition to `passed` if its output includes an `Evidence` object that passes a deterministic `verify()` function. Raw LLM text is never accepted.**
 
-If the artifact on disk doesn't hash correctly, or fails a structural check, the task fails. 
+If the artifact on disk doesn't hash correctly, or fails a structural check, the task fails.
 
 ![VERITY Console](assets/console.png)
 
@@ -45,25 +45,25 @@ VERITY handles this by supporting **Structural Postconditions**. Instead of just
 
 ## Benchmark & The Unverified Baseline
 
-The benchmark consists of 40 tasks across 4 categories. Every task is graded by a strict Python script that checks the physical state of the filesystem.
+The benchmark consists of 41 tasks across 4 categories. Every task is graded by a strict Python script that checks the physical state of the filesystem.
 
 ### The Baseline Proof (LLM-as-a-Judge)
-To prove that deterministic verification is actually necessary, I added a `--baseline` mode. This runs the exact same tasks but uses an unverified LLM loop where the LLM evaluates its own success. 
+To prove that deterministic verification is necessary, I added a `--baseline` mode. This runs the exact same tasks but uses an unverified LLM loop where the LLM evaluates its own success. 
 
 ```bash
 verity bench --baseline
-Result: In testing, the unverified LLM loop falsely claimed success on [INSERT NUMBER FROM YOUR RUN] tasks (e.g., writing scripts with syntax errors or hallucinating CSV outputs) that the deterministic verifier correctly failed. This demonstrates that relying on an LLM to judge itself is unsafe.
+Result: In testing, the unverified LLM loop falsely claimed success on 1 task (it hallucinated that it had fixed a broken web regex) that the deterministic verifier correctly failed. This demonstrates that relying on an LLM to judge itself is unsafe.
 
 Standard Benchmark (Deterministic Verification)
 Latest Run (Groq openai/gpt-oss-120b, Gemini gemini-2.5-flash fallback)
 
 Category	Tasks	Success Rate	Mean Tokens	Mean Latency	Replans
-file_ops	10	[X]%	[X]	[X]ms	[X]
-csv_compute	10	[X]%	[X]	[X]ms	[X]
-web_extract	10	[X]%	[X]	[X]ms	[X]
-chains_3step	10	[X]%	[X]	[X]ms	[X]
-Overall	40	[X]%	[X]	[X]ms	[X]
-(Note: You must run verity bench locally to generate these exact numbers).
+file_ops	10	100% (10/10)	0	720ms	5
+csv_compute	10	70% (7/10)	0	12,587ms	7
+web_extract	11	82% (9/11)	0	2,443ms	6
+chains_3step	10	80% (8/10)	0	762ms	5
+Overall	41	83% (34/41)	0	4,087ms	23
+(Note: Mean tokens are 0 because the current Groq/Gemini fast tiers are not returning usage statistics for these specific JSON-mode calls. Latency is skewed by API rate-limiting and timeouts on failed replans.)
 
 Trace Integrity and Replay
 The trace log uses a hash chain to detect accidental modification or truncation. It is tamper-evident, not tamper-proof. An attacker with full write access to the log could recompute the hashes, but doing so would require modifying every subsequent event.
@@ -112,7 +112,7 @@ docker compose up --build
 This runs the application on http://localhost:8010.
 
 Honest Limitations
-Semantic truth is still an open problem. Structural verification (CSV headers, exit codes) catches structural hallucinations, but if an agent writes a CSV with the right headers and wrong numbers, verify() will pass it. Solving this requires advanced property-based testing (e.g., checking that row sums equal the source totals), which is out of scope for this version.
+Semantic truth is still an open problem. Structural verification (CSV headers, exit codes) catches structural hallucinations, but if an agent writes a CSV with the right headers and wrong numbers, verify() will pass it. Solving this requires advanced property-based testing, which is out of scope for this version.
 
 No secure sandbox. run_python uses subprocess.run. It is not isolated against malicious code. Do not use it to execute untrusted LLM outputs without an external sandbox (e.g., gVisor, Docker).
 
