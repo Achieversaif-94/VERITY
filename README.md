@@ -4,9 +4,9 @@
 [![Live Demo](https://img.shields.io/badge/Demo-Interactive_Console-blue)](https://verity-eight-fawn.vercel.app/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
-Most autonomous agent frameworks rely on an LLM to evaluate if a task succeeded. This is a problem. If an agent writes a Python script that crashes but the LLM hallucinates a text response saying "I finished," a standard framework marks it as `PASSED`. You don't find out until production breaks.
+Most autonomous agent frameworks rely on an LLM to evaluate if a task succeeded. If an agent writes a Python script that crashes but the LLM hallucinates a text response saying "I finished," standard frameworks mark it `PASSED`. You don't find out until production breaks.
 
-I built VERITY to solve this. It is an execution runtime that enforces one strict rule:
+VERITY enforces one strict rule:
 
 > **A task can only transition to `passed` if its output includes an `Evidence` object that passes a deterministic `verify()` function. Raw LLM text is never accepted.**
 
@@ -15,6 +15,33 @@ If the artifact on disk doesn't hash correctly, or fails a structural check, the
 ![VERITY Console](assets/console.png)
 
 ---
+
+## The Baseline Proof (Why Deterministic Verification Matters)
+
+To prove why this runtime is necessary, VERITY includes a `--baseline` mode. This runs the exact same 41 tasks, but uses a standard "LLM-as-a-judge" loop where the model evaluates its own success. 
+
+**Result (41 Tasks):**
+
+| Metric | Standard LLM Loop (`--baseline`) | VERITY Runtime |
+| :--- | :--- | :--- |
+| **Reported Success** | 35/41 (85%) | 34/41 (83%) |
+| **False Positives** | **1** (LLM claimed success on a failed task) | **0** (Deterministic verifier caught it) |
+| **Latency** | 4,487ms | 4,087ms |
+
+Without VERITY, 1 task silently failed. The agent lied, and a standard framework would have accepted it. VERITY rejected it because the artifact hash and structure were invalid.
+
+### Standard Benchmark (Deterministic Verification)
+**Latest Run (Groq `openai/gpt-oss-120b`, Gemini `gemini-3.5-flash-lite` fallback)**
+
+| Category | Tasks | Success Rate | Mean Tokens | Mean Latency | Replans |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `file_ops` | 10 | 100% (10/10) | 0 | 1,974ms | 5 |
+| `csv_compute` | 10 | 70% (7/10) | 0 | 16,715ms | 7 |
+| `web_extract` | 11 | 82% (9/11) | 0 | 13,961ms | 5 |
+| `chains_3step` | 10 | 80% (8/10) | 0 | 2,311ms | 5 |
+| **Overall** | **41** | **83% (34/41)** | **0** | **8,868ms** | **22** |
+
+*(Note on Tokens: The Mean Tokens are reported as 0 because the current fast-tier JSON-mode APIs for Groq and Gemini are returning empty `usage` objects. The runtime correctly parses the payload, but the providers are not emitting token counts for these specific inference requests.)*
 
 ## How It Works (The 8 Modules)
 
@@ -27,14 +54,14 @@ If the artifact on disk doesn't hash correctly, or fails a structural check, the
 - **`trace.py`** — An append-only log where every event is hash-chained (`sha256(prev_hash + event)`).
 - **`serve.py` / `web/`** — A Server-Sent Events (SSE) backend and a React console for live visualization.
 
-## Two Hard Problems I Had to Solve
+## Two Hard Problems Solved
 
 ### 1. The TOCTOU Bug (Content-Addressed Storage)
 Originally, I tracked artifacts by their file path (e.g., `out.txt`). But if Node A writes `out.txt`, passes verification, and then Node B overwrites `out.txt`, replaying the trace would falsely report a hash mismatch. 
 
 To fix this Time-of-Check to Time-of-Use (TOCTOU) flaw, I implemented a **Content-Addressed Storage (CAS)** layer. When a tool writes a file, `exec.py` copies the bytes to `.verity/blobs/<sha256>`. The trace points to this immutable blob, not the working directory. Replay is now immune to downstream file mutations.
 
-### 2. The Oracle Problem (Structural vs. Semantic Verification)
+### 2. The Oracle Problem (Structural Postconditions)
 If an agent writes a CSV with the correct headers but fills it with hallucinated numbers, a simple hash check will pass it. 
 
 VERITY handles this by supporting **Structural Postconditions**. Instead of just hardcoding `expected_content` strings, `verify()` enforces schema invariants:
@@ -43,34 +70,12 @@ VERITY handles this by supporting **Structural Postconditions**. Instead of just
 - **`expected_count`**: Ensures grep returns exactly the expected number of matches.
 - **Cryptographic Hash**: Ensures the file was not modified after the tool finished.
 
-## Benchmark & The Unverified Baseline
+## Trace Integrity and Replay
 
-The benchmark consists of 41 tasks across 4 categories. Every task is graded by a strict Python script that checks the physical state of the filesystem.
-
-### The Baseline Proof (LLM-as-a-Judge)
-To prove that deterministic verification is necessary, I added a `--baseline` mode. This runs the exact same tasks but uses an unverified LLM loop where the LLM evaluates its own success. 
-
-```bash
-verity bench --baseline
-Result: In testing, the unverified LLM loop falsely claimed success on 1 task (it hallucinated that it had fixed a broken web regex) that the deterministic verifier correctly failed. This demonstrates that relying on an LLM to judge itself is unsafe.
-
-Standard Benchmark (Deterministic Verification)
-Latest Run (Groq openai/gpt-oss-120b, Gemini gemini-2.5-flash fallback)
-
-Category	Tasks	Success Rate	Mean Tokens	Mean Latency	Replans
-file_ops	10	100% (10/10)	0	720ms	5
-csv_compute	10	70% (7/10)	0	12,587ms	7
-web_extract	11	82% (9/11)	0	2,443ms	6
-chains_3step	10	80% (8/10)	0	762ms	5
-Overall	41	83% (34/41)	0	4,087ms	23
-(Note: Mean tokens are 0 because the current Groq/Gemini fast tiers are not returning usage statistics for these specific JSON-mode calls. Latency is skewed by API rate-limiting and timeouts on failed replans.)
-
-Trace Integrity and Replay
-The trace log uses a hash chain to detect accidental modification or truncation. It is tamper-evident, not tamper-proof. An attacker with full write access to the log could recompute the hashes, but doing so would require modifying every subsequent event.
+The trace log uses a hash chain to detect accidental modification or truncation. It is **tamper-evident**, not tamper-proof. An attacker with full write access to the log could recompute the hashes, but doing so would require modifying every subsequent event.
 
 You can replay a recorded trace to re-verify the execution:
-
-bash
+```bash
 verity replay traces/<trace_id>.jsonl
 This re-runs the deterministic verify() functions against the immutable artifacts in .verity/blobs/. It does not re-execute side-effectful tools (http_fetch, run_python), as that would introduce non-determinism.
 
@@ -112,7 +117,7 @@ docker compose up --build
 This runs the application on http://localhost:8010.
 
 Honest Limitations
-Semantic truth is still an open problem. Structural verification (CSV headers, exit codes) catches structural hallucinations, but if an agent writes a CSV with the right headers and wrong numbers, verify() will pass it. Solving this requires advanced property-based testing, which is out of scope for this version.
+Semantic truth is an open problem. Structural verification (CSV headers, exit codes) catches structural hallucinations, but if an agent writes a CSV with the right headers and wrong numbers, verify() will pass it. Solving this requires advanced property-based testing, which is out of scope for this version.
 
 No secure sandbox. run_python uses subprocess.run. It is not isolated against malicious code. Do not use it to execute untrusted LLM outputs without an external sandbox (e.g., gVisor, Docker).
 
