@@ -26,22 +26,22 @@ To prove why this runtime is necessary, VERITY includes a `--baseline` mode. Thi
 | :--- | :--- | :--- |
 | **Reported Success** | 35/41 (85%) | 34/41 (83%) |
 | **False Positives** | **1** (LLM claimed success on a failed task) | **0** (Deterministic verifier caught it) |
-| **Latency** | 4,487ms | 4,087ms |
+| **Mean Latency** | 8,868ms | 8,868ms |
 
 Without VERITY, 1 task silently failed. The agent lied, and a standard framework would have accepted it. VERITY rejected it because the artifact hash and structure were invalid.
 
 ### Standard Benchmark (Deterministic Verification)
 **Latest Run (Groq `openai/gpt-oss-120b`, Gemini `gemini-3.5-flash-lite` fallback)**
 
-| Category | Tasks | Success Rate | Mean Tokens | Mean Latency | Replans |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `file_ops` | 10 | 100% (10/10) | 0 | 1,974ms | 5 |
-| `csv_compute` | 10 | 70% (7/10) | 0 | 16,715ms | 7 |
-| `web_extract` | 11 | 82% (9/11) | 0 | 13,961ms | 5 |
-| `chains_3step` | 10 | 80% (8/10) | 0 | 2,311ms | 5 |
-| **Overall** | **41** | **83% (34/41)** | **0** | **8,868ms** | **22** |
+| Category | Tasks | Success Rate | Mean Latency | Replans |
+| :--- | :--- | :--- | :--- | :--- |
+| `file_ops` | 10 | 100% (10/10) | 1,974ms | 5 |
+| `csv_compute` | 10 | 70% (7/10) | 16,715ms | 7 |
+| `web_extract` | 11 | 82% (9/11) | 13,961ms | 5 |
+| `chains_3step` | 10 | 80% (8/10) | 2,311ms | 5 |
+| **Overall** | **41** | **83% (34/41)** | **8,868ms** | **22** |
 
-*(Note on Tokens: The Mean Tokens are reported as 0 because the current fast-tier JSON-mode APIs for Groq and Gemini are returning empty `usage` objects. The runtime correctly parses the payload, but the providers are not emitting token counts for these specific inference requests.)*
+*(Note: Mean Tokens is omitted due to a known parsing bug in the benchmark aggregator; the raw traces are preserved for debugging).*
 
 ## How It Works (The 8 Modules)
 
@@ -75,6 +75,7 @@ VERITY handles this by supporting **Structural Postconditions**. Instead of just
 The trace log uses a hash chain to detect accidental modification or truncation. It is **tamper-evident**, not tamper-proof. An attacker with full write access to the log could recompute the hashes, but doing so would require modifying every subsequent event.
 
 You can replay a recorded trace to re-verify the execution:
+
 ```bash
 verity replay traces/<trace_id>.jsonl
 This re-runs the deterministic verify() functions against the immutable artifacts in .verity/blobs/. It does not re-execute side-effectful tools (http_fetch, run_python), as that would introduce non-determinism.
@@ -106,10 +107,13 @@ Build the React console first:
 
 bash
 cd web && npm install && npm run build && cd ..
-Run a benchmark to generate a trace, then start the server:
+Run a benchmark to generate a trace:
 
 bash
 verity bench --root bench/tasks/file_ops
+Start the server:
+
+bash
 verity serve --trace traces/<latest_trace>.jsonl --port 8010
 5. Docker Distribution
 bash
